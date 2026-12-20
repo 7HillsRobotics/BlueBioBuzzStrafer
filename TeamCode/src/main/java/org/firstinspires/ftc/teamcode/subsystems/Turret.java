@@ -10,13 +10,34 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public final class Turret {
     public static class Params {
         public String motorName = "turret";
-        // Keep disabled until the encoder ratio, direction, and hard travel limits are measured.
+        /**
+         * Leave false until ticks/degree, sign, and safe limits have been measured.
+         * First test tracking with the robot restrained and power limited.
+         */
         public boolean enableMotorControl = false;
+        /** Enable only after the full-range tracking motion has passed the safe test below. */
         public boolean searchWhenTargetLost = false;
+        /**
+         * With motor power off, mark the turret at zero, rotate it by a measured
+         * 90 degrees, and read encoder ticks before/after. Enter absolute tick
+         * difference / 90. Repeat both directions and average the results.
+         */
         public double encoderTicksPerDegree = 0.0;
+        /**
+         * Test a target known to be left of the camera. Set +1 if the commanded
+         * turret motion turns left toward it; otherwise set -1. Verify with a
+         * small bearing before enabling normal tracking.
+         */
         public double bearingToEncoderSign = 1.0;
-        public double maxPower = 0.35;
-        public double searchPower = 0.15;
+        /** Begin at 0.10 in the restrained test; raise by 0.05 only if motion stalls. */
+        public double maxPower = 0.10;
+        /** Search speed: begin at 0.10 and raise by 0.02 only if reacquisition is too slow. */
+        public double searchPower = 0.10;
+        /**
+         * Slowly move to the safe left mechanical limit without pressing the hard
+         * stop; record the encoder count. Re-zero and repeat at the safe right
+         * limit. Use these two recorded counts; left is usually the minimum.
+         */
         public int minimumEncoderTicks = 0;
         public int maximumEncoderTicks = 0;
     }
@@ -69,6 +90,11 @@ public final class Turret {
 
     public int getRequestedEncoderTarget() {
         return requestedEncoderTarget;
+    }
+
+    /** Current encoder count, used while recording safe turret limits. */
+    public int getCurrentEncoderTicks() {
+        return motor.getCurrentPosition();
     }
 
     /** Sweeps between configured encoder limits to reacquire a lost cluster. */

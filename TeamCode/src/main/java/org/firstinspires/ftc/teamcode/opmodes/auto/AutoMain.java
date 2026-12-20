@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.vision.AprilTagVision;
+import org.firstinspires.ftc.teamcode.vision.HiveShotCalculator;
 
 /**
  * Shared autonomous implementation. Concrete OpModes provide their own start pose
@@ -16,9 +17,9 @@ import org.firstinspires.ftc.teamcode.vision.AprilTagVision;
 @Config
 public abstract class AutoMain extends LinearOpMode {
     /** FTC field dimensions: 12 ft by 12 ft, represented in inches. */
-    public static final double FIELD_SIZE_INCHES = 144.0;
+    public static final double FIELD_SIZE_INCHES = BioBuzzField.FIELD_SIZE_INCHES;
     /** Field origin is the center; legal field coordinates run from -72 to +72 inches. */
-    public static final double FIELD_HALF_SIZE_INCHES = FIELD_SIZE_INCHES / 2.0;
+    public static final double FIELD_HALF_SIZE_INCHES = BioBuzzField.FIELD_HALF_SIZE_INCHES;
 
     public enum Routine {
         TWO_TIP,
@@ -47,6 +48,18 @@ public abstract class AutoMain extends LinearOpMode {
             this.secondVolleyXInches = secondVolleyXInches;
             this.secondVolleyYInches = secondVolleyYInches;
             this.secondVolleyCollectionSeconds = secondVolleyCollectionSeconds;
+        }
+
+        public AutoPath(Pose2d startPose,
+                        BioBuzzField.Point loadingZone,
+                        BioBuzzField.Point secondVolley,
+                        double secondVolleyCollectionSeconds) {
+            this(startPose,
+                    loadingZone.xInches,
+                    loadingZone.yInches,
+                    secondVolley.xInches,
+                    secondVolley.yInches,
+                    secondVolleyCollectionSeconds);
         }
     }
 
@@ -167,8 +180,8 @@ public abstract class AutoMain extends LinearOpMode {
         while (opModeIsActive()
                 && secondsSince(startMs) < timeoutSeconds
                 && matchTimer.seconds() < PARAMS.autoBudgetSeconds) {
-            AprilTagVision.TargetObservation target = robot.updateVisionTargeting();
             robot.updateLocalization();
+            AprilTagVision.TargetObservation target = robot.updateVisionTargeting();
 
             if (target != null) {
                 if (startingCell == null) {
@@ -200,8 +213,29 @@ public abstract class AutoMain extends LinearOpMode {
                 telemetry.addData("Target cell", target.clusterName);
                 telemetry.addData("Range / bearing", "%.1f in / %.1f deg",
                         target.rangeInches, target.bearingDegrees);
+                HiveShotCalculator.ShotSolution solution =
+                        robot.getVisionTargeting().getLatestShotSolution();
+                if (solution != null && Double.isFinite(solution.targetXInches)) {
+                    telemetry.addData("Hive aim point", "X %.1f, Y %.1f, Z %.1f in",
+                            solution.targetXInches, solution.targetYInches,
+                            solution.targetHeightInches);
+                    telemetry.addData("Field range / launch speed",
+                            "%.1f in / %.1f in/s",
+                            solution.horizontalRangeInches,
+                            solution.launchSpeedInchesPerSecond);
+                }
                 telemetry.addData("Shot RPM", Double.isFinite(targetRpm)
                         ? String.format("%.0f", targetRpm) : "calibration needed");
+                telemetry.addData("Measured wheel RPM", "%.0f",
+                        robot.getShooter().getMeasuredWheelRpm());
+                telemetry.addData("Shooter-entry ball", "%s (%s)",
+                        robot.getVisionTargeting().getDetectedElementType(),
+                        robot.getVisionTargeting().isBallColorSensorAvailable()
+                                ? "sensor enabled" : "sensor disabled; fallback profile used");
+                if (solution != null) {
+                    telemetry.addData("Ball diameter / safe opening", "%.1f / %.1f in",
+                            solution.elementDiameterInches, solution.safeOpeningHeightInches);
+                }
             } else {
                 telemetry.addLine("Waiting for an upright alliance Hive cell...");
             }

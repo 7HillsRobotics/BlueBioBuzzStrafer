@@ -1,16 +1,24 @@
 package org.firstinspires.ftc.teamcode.opmodes.teleop;
 
 import com.acmerobotics.roadrunner.Pose2d;
+import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.vision.AprilTagVision;
+import org.firstinspires.ftc.teamcode.vision.HiveShotCalculator;
 import org.firstinspires.ftc.teamcode.vision.VisionTargeting;
 
 /** Main BIOBUZZ teleop implementation; alliance-specific modes extend this class. */
 @TeleOp(name = "BIOBUZZ TeleOp", group = "BIOBUZZ")
+@Config
 public class TeleMain extends LinearOpMode {
+    // Measure from field center to the robot center; follow BioBuzzField's start-pose steps.
+    public static double startXInches = 0.0;
+    public static double startYInches = 0.0;
+    public static double startHeadingDegrees = 0.0;
+
     private Robot robot;
 
     /** Alliance used by AprilTag target selection. Alliance variants override this. */
@@ -18,10 +26,15 @@ public class TeleMain extends LinearOpMode {
         return "RED";
     }
 
+    protected Pose2d getStartingPose() {
+        return new Pose2d(startXInches, startYInches, Math.toRadians(startHeadingDegrees));
+    }
+
     @Override
     public void runOpMode() {
         AprilTagVision.PARAMS.alliance = getAlliance();
         robot = new Robot(hardwareMap);
+        robot.getDrive().setPose(getStartingPose());
 
         telemetry.addLine("BIOBUZZ teleop initialized");
         telemetry.addData("Alliance", getAlliance());
@@ -138,15 +151,41 @@ public class TeleMain extends LinearOpMode {
             telemetry.addData("Target elevation / roll", "%.1f / %.1f deg",
                     target.elevationDegrees, target.rollDegrees);
             telemetry.addData("Visible cluster", "%d%%", target.percentClusterFound);
+            HiveShotCalculator.ShotSolution solution =
+                    robot.getVisionTargeting().getLatestShotSolution();
+            if (solution != null && Double.isFinite(solution.targetXInches)) {
+                telemetry.addData("Hive aim point", "X %.1f, Y %.1f, Z %.1f in",
+                        solution.targetXInches, solution.targetYInches,
+                        solution.targetHeightInches);
+                telemetry.addData("Field range / launch speed", "%.1f in / %.1f in/s",
+                        solution.horizontalRangeInches,
+                        solution.launchSpeedInchesPerSecond);
+                telemetry.addData("Ballistic model", solution.status);
+            }
         }
 
         double targetRpm = robot.getVisionTargeting().getRequestedShooterWheelRpm();
+        telemetry.addData("Measured wheel RPM", "%.0f",
+                robot.getShooter().getMeasuredWheelRpm());
+        telemetry.addData("Turret encoder ticks", robot.getTurret().getCurrentEncoderTicks());
         telemetry.addData("Shooter", gamepad2.right_trigger > 0.15
                 ? (Double.isFinite(targetRpm) ? String.format("armed, target %.0f wheel RPM", targetRpm)
                 : "armed, no distance calibration")
                 : "off (hold gamepad 2 RT)");
         telemetry.addData("Turret bearing request", "%.1f deg",
                 robot.getVisionTargeting().getRequestedTurretCorrectionDegrees());
+        telemetry.addData("Shooter-entry sensor", "%s (%s)",
+                robot.getVisionTargeting().isBallColorSensorAvailable() ? "available" : "disabled",
+                robot.getVisionTargeting().getDetectedElementType());
+        if (robot.getVisionTargeting().getLatestShotSolution() != null) {
+            HiveShotCalculator.ShotSolution solution =
+                    robot.getVisionTargeting().getLatestShotSolution();
+            telemetry.addData("Ball profile / diameter", "%s / %.1f in",
+                    solution.elementType, solution.elementDiameterInches);
+            telemetry.addData("Safe Hive opening for ball", "%.1f to %.1f in (%.1f in tall)",
+                    solution.safeOpeningBottomInches, solution.safeOpeningTopInches,
+                    solution.safeOpeningHeightInches);
+        }
         telemetry.addData("Intake bridge target", "%.1f deg",
                 robot.getIntake().getTargetBridgeAngleDegrees());
         telemetry.addData("Bridge at target", robot.getIntake().isBridgeAtTarget());

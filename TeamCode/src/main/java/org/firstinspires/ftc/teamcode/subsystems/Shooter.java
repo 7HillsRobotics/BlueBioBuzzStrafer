@@ -10,11 +10,29 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public final class Shooter {
     public static class Params {
         public String motorName = "shooter";
-        // Ratios are motor RPM per shooter-wheel RPM; measure for the actual gearing.
+        /**
+         * Motor RPM / shooter-wheel RPM. With power off, mark the motor output
+         * shaft and flywheel, turn the flywheel exactly 10 revolutions, and count
+         * motor-shaft revolutions. Divide the motor count by 10. For fixed gears,
+         * the same value is the product of driven teeth / driver teeth through
+         * each stage. Do not use the sprocket ratio alone if more stages exist.
+         */
         public double motorRpmPerWheelRpm = 1.0;
+        /** Leave false until wheel direction, RPM measurement, and a safe shot are verified. */
         public boolean enableMotorControl = false;
-        // Enter measured points in increasing distance order after range testing.
+        /**
+         * Fallback table: at each measured field range, use a temporary safe
+         * shooter test OpMode to try wheel RPM values until a group of 5 shots
+         * reliably enters near the Hive opening center. Record the range from
+         * HiveShotCalculator.ShotSolution.horizontalRangeInches and the successful
+         * wheel RPM. Put ranges in strictly increasing order. Both arrays must
+         * have the same length, with each RPM at the matching range index. In the
+         * test OpMode, call setTargetWheelRpm(candidateRpm), read getMeasuredWheelRpm(),
+         * then adjust candidateRpm until the shot group succeeds. Enter measured
+         * wheel RPM, not the motor's raw RPM, in calibrationWheelRpm.
+         */
         public double[] calibrationRangesInches = new double[0];
+        /** Successful wheel RPM for each matching calibrationRangesInches entry. */
         public double[] calibrationWheelRpm = new double[0];
     }
 

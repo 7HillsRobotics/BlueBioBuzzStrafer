@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.vision;
 
 import com.acmerobotics.dashboard.config.Config;
+import com.acmerobotics.roadrunner.Pose2d;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import java.util.List;
@@ -11,10 +12,17 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 @Config
 public final class VisionTargeting {
     public static class Params {
-        // Compensates for the camera not being perfectly aligned to the turret axis.
+        /**
+         * To measure: put the turret at its mechanical zero, align its forward
+         * direction with a fixed AprilTag, then read the camera bearing. Enter
+         * the negative of that bearing so the corrected request is 0 degrees.
+         * Repeat after remounting the camera or changing its bracket.
+         */
         public double cameraYawOffsetDegrees = 0.0;
         // Hold the last shot setpoint briefly through single-frame detection dropouts.
         public long lostTargetHoldMilliseconds = 350;
+        /** Used to spin up before a ball reaches the shooter-entry sensor. */
+        public ScoringElementType fallbackElementType = ScoringElementType.NECTAR;
     }
 
     public static Params PARAMS = new Params();
@@ -22,20 +30,25 @@ public final class VisionTargeting {
     private final AprilTagVision vision;
     private final Turret turret;
     private final Shooter shooter;
+    private final BallColorSensor ballColorSensor;
     private boolean shooterEnabled;
     private long lastTargetTimeMs;
     private AprilTagVision.TargetObservation latestObservation;
     private double requestedTurretCorrectionDegrees;
     private double requestedShooterWheelRpm = Double.NaN;
+    private HiveShotCalculator.ShotSolution latestShotSolution;
 
-    public VisionTargeting(HardwareMap hardwareMap, Turret turret, Shooter shooter) {
+    public VisionTargeting(HardwareMap hardwareMap, Turret turret, Shooter shooter,
+                           BallColorSensor ballColorSensor) {
         this.vision = new AprilTagVision(hardwareMap);
         this.turret = turret;
         this.shooter = shooter;
+        this.ballColorSensor = ballColorSensor;
     }
 
     /** Call once in the OpMode loop. A returned observation is a valid scorable-cell target. */
-    public AprilTagVision.TargetObservation update() {
+    public AprilTagVision.TargetObservation update(Pose2d robotPose) {
+        ballColorSensor.update();
         AprilTagVision.TargetObservation observation = vision.getScorableTarget();
         long now = System.currentTimeMillis();
         if (observation != null) {
@@ -44,11 +57,19 @@ public final class VisionTargeting {
 
             requestedTurretCorrectionDegrees = observation.bearingDegrees
                     + PARAMS.cameraYawOffsetDegrees;
-            requestedShooterWheelRpm = Shooter.calculateWheelRpm(observation.rangeInches);
+            ScoringElementType elementType = ballColorSensor.getDetectedType();
+            if (elementType == ScoringElementType.UNKNOWN) {
+                elementType = PARAMS.fallbackElementType;
+            }
+            latestShotSolution = HiveShotCalculator.calculate(robotPose, observation.clusterName, elementType);
+            requestedShooterWheelRpm = Double.isFinite(latestShotSolution.wheelRpm)
+                    ? latestShotSolution.wheelRpm
+                    : Shooter.calculateWheelRpm(latestShotSolution.horizontalRangeInches);
             turret.aimByBearing(requestedTurretCorrectionDegrees);
             shooter.setTargetWheelRpm(shooterEnabled ? requestedShooterWheelRpm : 0.0);
         } else if (now - lastTargetTimeMs > PARAMS.lostTargetHoldMilliseconds) {
             latestObservation = null;
+            latestShotSolution = null;
             requestedShooterWheelRpm = Double.NaN;
             shooter.setTargetWheelRpm(Double.NaN);
             turret.searchForTarget();
@@ -66,6 +87,18 @@ public final class VisionTargeting {
 
     public double getRequestedShooterWheelRpm() {
         return requestedShooterWheelRpm;
+    }
+
+    public HiveShotCalculator.ShotSolution getLatestShotSolution() {
+        return latestShotSolution;
+    }
+
+    public ScoringElementType getDetectedElementType() {
+        return ballColorSensor.getDetectedType();
+    }
+
+    public boolean isBallColorSensorAvailable() {
+        return ballColorSensor.isAvailable();
     }
 
     /** Optional image-space blob detections; not connected to robot behavior yet. */

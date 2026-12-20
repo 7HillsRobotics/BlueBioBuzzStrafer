@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.vision.AprilTagVision;
+import org.firstinspires.ftc.teamcode.vision.BallColorSensor;
 import org.firstinspires.ftc.teamcode.vision.VisionTargeting;
 
 /** Main hardware container for the BIOBUZZ Road Runner drivetrain. */
@@ -19,6 +20,7 @@ public class Robot {
     private final Shooter shooter;
     private final Intake intake;
     private final VisionTargeting visionTargeting;
+    private final BallColorSensor ballColorSensor;
 
     public Robot(HardwareMap hardwareMap) {
         // Road Runner uses inches and radians. Autonomous routines should set
@@ -27,7 +29,8 @@ public class Robot {
         turret = new Turret(hardwareMap);
         shooter = new Shooter(hardwareMap);
         intake = new Intake(hardwareMap);
-        visionTargeting = new VisionTargeting(hardwareMap, turret, shooter);
+        ballColorSensor = new BallColorSensor(hardwareMap);
+        visionTargeting = new VisionTargeting(hardwareMap, turret, shooter, ballColorSensor);
     }
 
     public RoadRunnerDrive getDrive() {
@@ -56,7 +59,7 @@ public class Robot {
 
     /** Call every active OpMode loop to update AprilTag aim and shot setpoints. */
     public AprilTagVision.TargetObservation updateVisionTargeting() {
-        return visionTargeting.update();
+        return visionTargeting.update(drive.getPose());
     }
 
     /** Call once per OpMode loop when a Road Runner action is not doing so. */
